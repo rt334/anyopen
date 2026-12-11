@@ -12,6 +12,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -81,8 +82,11 @@ import com.rt334.anyopen.engine.SystemEntryAlias
 import com.rt334.anyopen.engine.TestIntentSamples
 import com.rt334.anyopen.ui.HistoryEntryActions
 import com.rt334.anyopen.ui.HistoryRuleResolver
+import com.rt334.anyopen.ui.PendingImport
+import com.rt334.anyopen.ui.PendingImportSaver
 import com.rt334.anyopen.ui.RuleEditorSeed
 import com.rt334.anyopen.ui.RuleEditorSeedSaver
+import com.rt334.anyopen.ui.RuleUsage
 import com.rt334.anyopen.ui.components.AppPickerBottomSheet
 import com.rt334.anyopen.ui.components.RuleEditorSheet
 import com.rt334.anyopen.ui.screens.AppsLibraryScreen
@@ -90,6 +94,7 @@ import com.rt334.anyopen.ui.screens.RoutesScreen
 import com.rt334.anyopen.ui.screens.RuleDetailScreen
 import com.rt334.anyopen.ui.screens.SystemAndHistoryScreen
 import com.rt334.anyopen.ui.theme.AnyOpenTheme
+import com.rt334.anyopen.ui.theme.ThemeMode
 import com.rt334.anyopen.ui.viewmodel.AnyOpenViewModel
 import java.io.File
 import java.text.SimpleDateFormat
@@ -108,11 +113,6 @@ private data class TopLevelDestination(
     val label: String,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector
-)
-
-private data class PendingImport(
-    val decoded: BackupDecodeResult,
-    val duplicates: Int
 )
 
 private val TopLevelDestinations = listOf(
@@ -134,9 +134,18 @@ class MainActivity : ComponentActivity() {
         )
 
         setContent {
-            AnyOpenTheme {
+            val systemDark = isSystemInDarkTheme()
+            var themeMode by rememberSaveable { mutableStateOf(app.themeModeStore.load()) }
+            AnyOpenTheme(darkTheme = themeMode.resolveDark(systemDark)) {
                 val vm: AnyOpenViewModel = viewModel(factory = factory)
-                AnyOpenMainApp(viewModel = vm)
+                AnyOpenMainApp(
+                    viewModel = vm,
+                    themeMode = themeMode,
+                    onThemeModeChange = { mode ->
+                        app.themeModeStore.save(mode)
+                        themeMode = mode
+                    }
+                )
             }
         }
     }
@@ -144,7 +153,11 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AnyOpenMainApp(viewModel: AnyOpenViewModel) {
+private fun AnyOpenMainApp(
+    viewModel: AnyOpenViewModel,
+    themeMode: ThemeMode,
+    onThemeModeChange: (ThemeMode) -> Unit
+) {
     val context = LocalContext.current
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -155,10 +168,11 @@ private fun AnyOpenMainApp(viewModel: AnyOpenViewModel) {
     val isScanningApps by viewModel.isScanningApps.collectAsStateWithLifecycle()
     val scanFailed by viewModel.scanError.collectAsStateWithLifecycle()
     val history by viewModel.openHistory.collectAsStateWithLifecycle()
-    val recentRuleUsage = remember(history) {
-        history.filter { it.matchedRuleId > 0 }
-            .groupBy { it.matchedRuleId }
-            .mapValues { (_, entries) -> entries.maxOf { it.timestamp } }
+    val recentRuleUsage = remember(rules, history) {
+        RuleUsage.lastUsedByRule(rules, history)
+    }
+    val ruleNamesById = remember(rules) {
+        rules.associate { it.rule.id to it.rule.name }
     }
     val aliasStates by viewModel.aliasStates.collectAsStateWithLifecycle()
 
@@ -167,7 +181,9 @@ private fun AnyOpenMainApp(viewModel: AnyOpenViewModel) {
         mutableStateOf(RuleEditorSeed())
     }
     var quickAddRuleId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var pendingImport by remember { mutableStateOf<PendingImport?>(null) }
+    var pendingImport by rememberSaveable(stateSaver = PendingImportSaver) {
+        mutableStateOf<PendingImport?>(null)
+    }
     val quickAddRuleTarget = remember(rules, quickAddRuleId) {
         quickAddRuleId?.let { id -> rules.firstOrNull { it.rule.id == id } }
     }
@@ -262,14 +278,14 @@ private fun AnyOpenMainApp(viewModel: AnyOpenViewModel) {
     ) { uri: Uri? ->
         if (uri != null) {
             coroutineScope.launch {
-                val decoded = withContext(Dispatchers.IO) {
+                val payload = withContext(Dispatchers.IO) {
                     runCatching {
                         context.contentResolver.openInputStream(uri)
                             ?.bufferedReader()
                             ?.use { it.readText() }
-                            ?.let(RuleBackupCodec::decodeWithReport)
                     }.getOrNull()
                 }
+                val decoded = payload?.let(RuleBackupCodec::decodeWithReport)
                 when {
                     decoded == null -> Toast.makeText(
                         context,
@@ -295,7 +311,8 @@ private fun AnyOpenMainApp(viewModel: AnyOpenViewModel) {
                     else -> viewModel.previewImportRules(decoded.rules) { duplicates ->
                         pendingImport = PendingImport(
                             decoded = decoded,
-                            duplicates = duplicates
+                            duplicates = duplicates,
+                            payload = payload.orEmpty()
                         )
                     }
                 }
@@ -555,6 +572,7 @@ private fun AnyOpenMainApp(viewModel: AnyOpenViewModel) {
                                 resolveRuleId = { entry ->
                                     HistoryRuleResolver.resolve(entry, rules)
                                 },
+                                ruleNamesById = ruleNamesById,
                                 onToggleAlias = { alias, enabled ->
                                     viewModel.toggleSystemAlias(alias, enabled)
                                 },
@@ -604,7 +622,9 @@ private fun AnyOpenMainApp(viewModel: AnyOpenViewModel) {
                                             Toast.LENGTH_SHORT
                                         ).show()
                                     }
-                                }
+                                },
+                                themeMode = themeMode,
+                                onThemeModeChange = onThemeModeChange
                             )
                         }
 
