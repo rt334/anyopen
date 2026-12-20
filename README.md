@@ -158,4 +158,4 @@ Release 默认开启 R8 代码与资源收缩，产物约 1.7MB；Room 中持久
 
 ## 开源协议
 
-本项目基于 [MIT License](LICENSE) 开源。
+本项目基于 [MIT + No Claude License (MITNC-1.0)](LICENSE) 协议发布（source-available）。
