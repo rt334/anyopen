@@ -70,6 +70,14 @@ git blame -L 210,230 -- app/src/main/java/com/rt334/anyopen/engine/IntentEngine.
 | 31 | 系统打开弹窗已选的 MIME 强转、分享模式、添加应用面板与「永久记住」开关在旋转屏幕或进程重建后丢失；重建后 `LaunchedEffect` 还会主动清空已选参数 | 1be7351 | d1e6acc | `RouterRequestIdentityTest`（5 例：同一请求、不同 URI、不同动作、多附件顺序、分享文本）；手工：选择 MIME 强转并打开添加应用面板后旋转，选择与面板状态应保留 |
 | 32 | 规则列表卡片的「添加应用」选择器在旋转屏幕或进程重建后关闭；「接管与测试」的清空历史/恢复预设确认弹窗也会关闭 | 1be7351 | f57c936 | 手工：在规则列表点「添加应用」打开选择器后旋转，选择器应仍显示该规则；打开清空历史或恢复预设确认后旋转，确认弹窗应保留（纯 UI 状态，无逻辑分支可断言） |
 | 33 | 历史日期分组折叠后，搜索命中的记录仍藏在折叠的日期标题下，只看到「日期 (N)」而看不到结果 | 9f3a9be | 4493b86 | `HistoryFoldStateTest`（13 例：搜索强制展开、保留原折叠、批量切换）；手工：折叠全部日期后搜索，命中条目应直接可见，清空搜索后恢复折叠 |
+| 34 | 历史日期筛选生效时，已折叠的日期分组不会临时展开，命中记录仍藏在日期标题下，只看到「今天 (N)」而看不到结果 | 6337095 | 96b4985 | `HistoryFilterFoldUiTest`（Robolectric Compose：折叠全部后选「今天」应直接看到当天记录，清空筛选后恢复折叠）；`HistoryFoldStateTest` 13 例（筛选统一强制展开，不再只认搜索） |
+| 35 | 搜索词与日期筛选叠加且无结果时，空态只提示「没有匹配『关键词』」，会让用户误以为关键词在全量历史中也不存在；日期筛选下的批量删除按钮仍写「只删命中」 | 6337095 | 98ba235 | `HistoryDateFilterTest` 8 例（日期范围+关键词的空态断言）、`HistoryClearPromptTest` 7 例（按钮文案改为「只删当前显示」）；手工：搜索一个只存在于「近 30 天」的词后切到「今天」，空态应写成「『今天』没有匹配『词』的历史记录」 |
+| 36 | 日期筛选只有下界，「今天 / 近 7 天 / 近 30 天」会把未来日期的记录也算进窗口，与日期分组标签不一致 | 6337095 | f0bb713 | `HistoryDateFilterTest` 9 例（新增未来日期排除；当天稍晚于当前时刻的记录仍保留） |
+| 37 | 系统分享弹窗里「永久记住」新建的规则一律写入 `ACTION_VIEW`（MIME 分支为 `ANY`），分享的文件下次再分享时无法命中，还会反复新建重复规则；编辑器从「系统分享」切到其他分类后，隐藏的来源动作仍是 `ACTION_SEND`，规则只收分享、不再匹配普通打开 | 1be7351 | c8fe2e3 | `RuleSourceActionTest`（10 例：新建与切换分类、保存归一化、请求动作映射、引擎命中与不命中）；`RuleEditorSourceActionUiTest`（3 例，Robolectric Compose：切离分享、分享种子、修复旧规则）；手工：分享一个 zip 并勾选「永久记住」，再次分享同一文件应直接出现上次应用且不新增重复规则 |
+| 38 | 「外观模式」只作用于主界面，系统分享/打开选择器作为独立 Activity 始终跟随系统深浅色；系统开着深色而应用内选「浅色」时，选择器仍是深色，状态栏图标与弹窗配色不一致 | 78759ba | 03438fd | `RouterThemeModeTest`（2 例，Robolectric：强制深色时状态栏图标按深色模式反色、强制浅色时保持浅色）；手工：系统开深色，应用内选「浅色」后从文件管理器打开文件，选择器应为浅色 |
+| 39 | 历史记录搜索只匹配记录里保存的旧规则名，规则改名后按新名称搜不到旧记录，与详情跳转按 ID 解析当前名称的行为不一致 | 27559c0 | f4fb53c | `HistoryQueryFilterTest`（10 例，新增改名后按新名称命中、旧名称仍可搜、映射不串到其他记录）；手工：打开一次文件后把命中规则改名，在「接管与测试」按新名称搜索应仍能看到该记录 |
+| 40 | 备份导入预览用 `remember` 保存待确认状态，旋转屏幕或进程重建后预览弹窗直接消失，用户只能重新选择备份文件 | 2dd4aa4 | 8bf6588 | `PendingImportSaverTest`（4 例：正常预览往返、空状态、坏 payload、保存形状不符）；手工：选择备份文件弹出预览后旋转屏幕，预览条数与确认/取消按钮应保留 |
+| 41 | 历史记录搜索与「查看命中规则」已按 ID 解析改名后的规则，但列表副标题和详情里的「命中规则」仍显示记录当时的旧名称，按新名称搜到后看到的却是旧名 | 47245ac | 0e06d95 | `HistoryRuleResolverTest`（9 例，新增改名后显示当前名称、规则删除后回退旧名、旧记录保持旧名）；手工：打开一次文件后重命名命中规则，历史列表与详情应显示新名称，点「查看命中规则」进入的规则标题一致 |
 
 ## 加固与优化记录
 
@@ -132,6 +140,11 @@ git blame -L 210,230 -- app/src/main/java/com/rt334/anyopen/engine/IntentEngine.
 | 历史分组批量折叠 | 4493b86 | 历史列表新增「全部折叠 / 全部展开」，一次处理所有可见日期；搜索时分组临时全部展开并显示命中条数，清空搜索后恢复原折叠状态；`HistoryFoldStateTest` 覆盖批量切换、搜索覆盖与折叠保留 |
 | 应用库绑定规则筛选 | 3c1f791 | 应用库「添加到打开方式」面板新增规则搜索与「只看已加入」筛选；可按规则名、匹配内容与分类标签搜索，停用规则显示「已停用」；`RuleAssignmentFilterTest` 覆盖搜索、已加入过滤、精确包名与组合，`RuleQueryFilterTest` 增至 8 例 |
 | 规则详情全部命中 | 7805847 | 「最近命中」显示该规则命中总数与最近 3 条，超过 3 条时提供「查看全部」底部面板；最近列表与完整列表共用同一行组件，复制/重开入口一致；`RuleHistoryHits.allFor` 返回未截断列表，`RuleHistoryHitsTest` 增至 9 例 |
+| 外观模式 | 78759ba | 「接管与测试」新增跟随系统/浅色/深色切换；选择持久化到 SharedPreferences，重启与进程重建后仍生效；切换时同步更新状态栏/导航栏图标反色；`ThemeModeTest` 覆盖三种模式解析与非法存储值回退 |
+| 规则最近使用提示 | 6b15177 | 「按最近使用」排序与卡片提示共用 `RuleUsage`：新记录按规则 ID 归属，旧记录在规则名唯一时回填，规则改名后仍按 ID 计数；命中过的规则卡片显示「最近使用 · 3 小时前」式相对时间并每分钟刷新；`RuleUsageTest` 6 例、`RuleUsageLabelTest` 6 例 |
+| 历史日期筛选 | 6337095 | 「接管与测试」历史顶部新增「全部 / 今天 / 近 7 天 / 近 30 天」快捷筛选，按本地日历日窗口过滤，每分钟随时钟跨午夜更新，并与关键词搜索、日期分组、批量折叠叠加；筛选生效时标题显示当前/总数，空态提供「清空筛选」；清空历史确认在筛选生效时同样提供「只删当前显示」并在删除后重置筛选；`HistoryDateFilterTest` 9 例覆盖本地午夜、7/30 天窗口、未来时间、零时间戳、空输入与空态文案 |
+| 规则来源动作一致性 | c8fe2e3 | 选择器「永久记住」按当前请求写入 `ACTION_VIEW` / `ACTION_SEND` / `ACTION_EDIT`；编辑器切换分类与保存时归一化隐藏的来源动作，离开「系统分享」不再残留只收分享的限制，旧版本留下的 `SEND` 脏规则在下次保存时自动修复；`RuleSourceActionTest` 10 例、`RuleEditorSourceActionUiTest` 3 例 |
+| 选择器跟随外观模式 | 03438fd | 分享/打开选择器读取持久化的外观模式（跟随系统/浅色/深色），独立 Activity 不再固定跟随系统；强制深色或浅色时状态栏图标同步反色；`RouterThemeModeTest` 2 例 |
 
 ## 测试基线
 
@@ -139,5 +152,5 @@ git blame -L 210,230 -- app/src/main/java/com/rt334/anyopen/engine/IntentEngine.
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-- 单元测试：269 个（IntentEngine 13、RouterRequestIdentity 5、TestIntentSamples 4、RuleSampleFileProvider 1、Repository 30、RuleBackup 10、DatabaseMigration 3、InstalledAppScanner 2、AppLabelOrder 4、SystemAlias 3、ViewModel 5、AutoLaunchPolicy 8、RuleCopyNaming 4、ForwardPermissions 4、RuleQueryFilter 8、HistoryEntryActions 10、HistoryRuleDraft 11、RuleEditorSeed 5、RuleHistoryHits 9、HistoryRuleResolver 6、HistoryQueryFilter 8、RuleConflictDetector 7、MatchPatternTokens 5、HistoryDateGrouping 11、RulePatternValidation 13、HistoryClearPrompt 7、RuleVisibilityFilter 8、BackupImportSummary 7、BackupImportPreview 5、TargetRemovalPrompt 6、AppLibrarySummary 9、RuleSorting 10、RulePatternPresets 5、BuildVersion 1、HistoryFoldState 13、RuleAssignmentFilter 9）
+- 单元测试：320 个（IntentEngine 13、RouterRequestIdentity 5、TestIntentSamples 4、RuleSampleFileProvider 1、Repository 30、RuleBackup 10、DatabaseMigration 3、InstalledAppScanner 2、AppLabelOrder 4、SystemAlias 3、ViewModel 5、AutoLaunchPolicy 8、RuleCopyNaming 4、ForwardPermissions 4、RuleQueryFilter 8、HistoryEntryActions 10、HistoryRuleDraft 11、RuleEditorSeed 5、RuleHistoryHits 9、HistoryRuleResolver 9、HistoryQueryFilter 10、RuleConflictDetector 7、MatchPatternTokens 5、HistoryDateGrouping 11、RulePatternValidation 13、HistoryClearPrompt 7、RuleVisibilityFilter 8、BackupImportSummary 7、BackupImportPreview 5、PendingImportSaver 4、TargetRemovalPrompt 6、AppLibrarySummary 9、RuleSorting 10、RulePatternPresets 5、BuildVersion 1、HistoryFoldState 13、RuleAssignmentFilter 9、ThemeMode 4、RuleUsage 6、RuleUsageLabel 6、HistoryDateFilter 9、HistoryFilterFoldUiTest 1、HistoryDateFilterRestoreTest 1、RuleSourceAction 10、RuleEditorSourceActionUi 3、RouterThemeMode 2）
 - Lint：0 errors / 23 warnings（依赖升级与包可见性提示）
